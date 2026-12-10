@@ -1,0 +1,7 @@
+{
+  "name": "sirancang-ai-bim-cloudflare",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SIRANCANG-AI 4D/5D BIM Simulator — Cloudflare Workers + D1 SQLite Edition dengan Sistem Akses Berbayar (QRIS & GoPay) dan Panel Admin"
+}

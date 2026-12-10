@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SIRANCANG-AI | Sistem Informasi Rencana Anggaran &amp; Rancang Bangun 4D</title>
+
+  <!-- Tailwind CSS (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+  <!-- Three.js r128 + OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <link rel="stylesheet" href="/style.css">
+</head>
+
+<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col">
+
+  <!-- ================================================================== -->
+  <!-- HEADER BAR TERPADU (BARIS 1: KPI & AKSI | BARIS 2: MENU SKETSA 3D) -->
+  <!-- ================================================================== -->
+  <header class="header-shell shrink-0 z-40">
+
+    <!-- BARIS 1: BRAND, KPI RINGKAS, AKSI UTAMA & PENGATURAN LAYAR -->
+    <div class="header-top">
+      <!-- Brand & Status Sync -->
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="logo-4d"><span>4D</span></div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-[16px] font-black tracking-tight leading-none">
+              SIRANCANG<span class="text-sky-600 dark:text-sky-400">-AI</span>
+            </h1>
+            <span id="syncBadge" class="sync-badge" title="Status sinkronisasi dengan Cloudflare D1 SQLite">
+              <span class="dot"></span><span id="syncBadgeText">Cloudflare D1 Live Sync</span>
+            </span>
+          </div>
+          <p class="text-[11px] font-medium mt-0.5" style="color: var(--text-muted);">
+            Sistem Informasi Rencana Anggaran &amp; Rancang Bangun 4D
+          </p>
+        </div>
+      </div>
+
+      <!-- KPI Bar Ringkas -->
+      <div class="hidden xl:grid grid-cols-3 gap-2 flex-1 max-w-2xl mx-2">
+        <div class="kpi-card" style="--kpi-accent:#0284c7">
+          <div class="kpi-label">📐 Dimensi (P × L × T)</div>
+          <div id="kpiDims" class="kpi-value tabular-nums">— × — × — m</div>
+          <div id="kpiDimsSub" class="kpi-sub truncate">Menunggu data RAB…</div>
+        </div>
+        <div class="kpi-card" style="--kpi-accent:#059669">
+          <div class="kpi-label">💸 Serapan Minggu Aktif</div>
+          <div id="kpiSerapan" class="kpi-value tabular-nums" style="color: var(--emerald-text);">Rp 0</div>
+          <div class="flex items-center gap-1.5 mt-0.5">
+            <div class="h-1.5 w-14 rounded-full bg-slate-300 dark:bg-slate-700 overflow-hidden shrink-0">
+              <div id="kpiSerapanBar" class="h-full bg-emerald-500" style="width:0%"></div>
+            </div>
+            <div id="kpiSerapanSub" class="kpi-sub truncate">0% • M 0</div>
+          </div>
+        </div>
+        <div class="kpi-card" style="--kpi-accent:#2563eb">
+          <div class="kpi-label">📊 Total RAB D1</div>
+          <div id="kpiTotal" class="kpi-value tabular-nums">Rp 0</div>
+          <div id="kpiTotalSub" class="kpi-sub truncate">0 item • D1 SQLite</div>
+        </div>
+      </div>
+
+      <!-- Tombol Aksi Utama & Kontrol Antarmuka -->
+      <div class="flex flex-wrap items-center gap-1.5 ml-auto">
+        <button id="btnSync" type="button" class="btn-action btn-sync" onclick="syncFromSpreadsheet()" title="Tarik data terbaru dari Cloudflare D1">
+          <span id="btnSyncIcon">🔄</span> <span class="hidden sm:inline">Muat D1</span>
+        </button>
+        <button id="btnPdf" type="button" class="btn-action btn-pdf" onclick="exportToPDFDrive()" title="Cetak Laporan Resmi A4 (PDF)">
+          <span id="btnPdfIcon">📄</span> <span class="hidden sm:inline">Cetak PDF</span>
+        </button>
+        <button id="btnAI" type="button" class="btn-action btn-ai" onclick="toggleAIModal(true)" title="Urai teks RAB mentah dengan Gemini AI">
+          ✨ <span class="hidden sm:inline">AI Parse RAB</span>
+        </button>
+
+        <span class="toolbar-divider"></span>
+
+        <button type="button" id="themeToggleBtn" onclick="toggleUiTheme()" class="hdr-chip" title="Ganti Tema Terang / Gelap">
+          ☀️ Terang
+        </button>
+        <button type="button" id="menubarSidebarBtn" onclick="toggleSidebar()" class="hdr-chip" title="Sembunyikan / Tampilkan Panel Kanan">
+          📐 Lipat Panel
+        </button>
+        <button type="button" id="btnAdminPanel" onclick="openAdminModal()" class="hidden hdr-chip !border-amber-500/60 !text-amber-700 dark:!text-amber-300 font-extrabold" title="Buka Panel Admin (Pengaturan Berbayar, QRIS/GoPay &amp; Pengguna)">
+          👑 Admin
+        </button>
+        <div id="headerUserChip" class="hidden flex items-center gap-1.5 pl-2 pr-1 py-0.5 rounded-full border text-xs" style="border-color: var(--border-color); background: var(--bg-surface-soft);">
+          <span id="headerUserName" class="font-bold max-w-[110px] truncate">—</span>
+          <span id="headerUserRole" class="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-sky-500/15 text-sky-700 dark:text-sky-300">USER</span>
+          <button type="button" onclick="logoutApp()" class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-300 font-bold text-[10px] hover:bg-rose-500/25" title="Keluar Akun">Keluar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- BARIS 2: TOOLBAR KONTROL SKETSA 3D, KAMERA, INTERIOR & EKSTERIOR -->
+    <div class="header-toolbar">
+
+      <!-- Grup 1: Gaya Visual SketchUp -->
+      <div class="toolbar-group">
+        <span class="toolbar-label">Gaya 3D:</span>
+        <button type="button" class="hdr-tool active" data-vstyle="sketchup" onclick="setVisualStyle('sketchup')">🎨 SketchUp</button>
+        <button type="button" class="hdr-tool" data-vstyle="rab" onclick="setVisualStyle('rab')">🧱 Warna RAB</button>
+        <button type="button" class="hdr-tool" data-vstyle="cad" onclick="setVisualStyle('cad')">📐 CAD</button>
+        <button type="button" class="hdr-tool" data-vstyle="xray" onclick="setVisualStyle('xray')">🔍 X-Ray</button>
+      </div>
+
+      <span class="toolbar-divider"></span>
+
+      <!-- Grup 2: Sudut Kamera & Bentuk Atap -->
+      <div class="toolbar-group">
+        <span class="toolbar-label">Kamera:</span>
+        <button type="button" class="hdr-tool active" data-cam="iso" onclick="setCameraPreset('iso')">🧊 Isometrik</button>
+        <button type="button" class="hdr-tool" data-cam="depan" onclick="setCameraPreset('depan')">🏠 Depan</button>
+        <button type="button" class="hdr-tool" data-cam="atas" onclick="setCameraPreset('atas')">⬇️ Atas</button>
+        <button type="button" class="hdr-tool" data-cam="interior" onclick="enableInteriorWalkthrough()">👁️ Ruang Dalam</button>
+        <button type="button" id="roofToggleBtn" class="hdr-tool" onclick="toggleRoofType()" title="Ganti tipe atap Perisai / Pelana">⛰️ Atap: Perisai</button>
+      </div>
+
+      <span class="toolbar-divider"></span>
+
+      <!-- Grup 3: Mode Interior, Pencahayaan & Katalog Furnitur/Lanskap -->
+      <div class="toolbar-group relative">
+        <span class="toolbar-label">Desain:</span>
+        <button type="button" id="btnCutaway" class="hdr-tool font-bold" onclick="toggleInteriorCutaway()" title="Buka atap & potong dinding untuk melihat isi ruangan">
+          🏠 Buka Atap (Interior)
+        </button>
+
+        <!-- Tombol & Popover Studio Interior & Eksterior di Header -->
+        <div class="relative inline-block">
+          <button type="button" id="btnStudioToggle" class="hdr-tool hdr-tool-accent font-bold" onclick="toggleStudioPanel()">
+            🛋️ Studio Interior &amp; Eksterior ▾
+          </button>
+
+          <!-- Panel Dropdown Studio (Tertambat Rapi di Bawah Header Bar) -->
+          <div id="studioDesignPanel" class="hidden studio-dropdown">
+            <div class="flex items-center justify-between border-b pb-2 mb-2.5" style="border-color: var(--border-color);">
+              <div>
+                <div class="text-[10px] uppercase tracking-wider font-extrabold" style="color: var(--accent-primary);">Pengaturan Sketsa 3D</div>
+                <div class="font-extrabold text-xs">🛋️ Tata Ruang, Kamar Mandi, Mobil &amp; Taman</div>
+              </div>
+              <button type="button" onclick="toggleStudioPanel(false)" class="w-6 h-6 rounded-md border font-bold text-xs" style="border-color: var(--border-color);">✕</button>
+            </div>
+
+            <!-- 1. Tata Ruang -->
+            <div class="mb-2.5">
+              <div class="font-bold text-[10.5px] uppercase tracking-wider mb-1" style="color: var(--text-muted);">1. Preset Tata Ruang Interior</div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button type="button" id="btnLayoutA" onclick="setRoomLayout('A')" class="hdr-tool active justify-center !py-1.5">📐 Tata Ruang A (Keluarga)</button>
+                <button type="button" id="btnLayoutB" onclick="setRoomLayout('B')" class="hdr-tool justify-center !py-1.5">✨ Tata Ruang B (Modern)</button>
+              </div>
+            </div>
+
+            <!-- 2. Simulasi Pencahayaan -->
+            <div class="mb-2.5">
+              <div class="font-bold text-[10.5px] uppercase tracking-wider mb-1" style="color: var(--text-muted);">2. Simulasi Cahaya &amp; Lampu</div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button type="button" data-lmode="day" onclick="setLightingMode('day')" class="hdr-tool active justify-center !py-1.5">☀️ Siang Cerah</button>
+                <button type="button" data-lmode="sunset" onclick="setLightingMode('sunset')" class="hdr-tool justify-center !py-1.5">🌅 Sore Hangat</button>
+                <button type="button" data-lmode="warm_indoor" onclick="setLightingMode('warm_indoor')" class="hdr-tool justify-center !py-1.5">💡 Lampu Ruangan</button>
+                <button type="button" data-lmode="night" onclick="setLightingMode('night')" class="hdr-tool justify-center !py-1.5">🌙 Malam + Mobil</button>
+              </div>
+            </div>
+
+            <!-- 3. Katalog Komponen 3D -->
+            <div>
+              <div class="font-bold text-[10.5px] uppercase tracking-wider mb-1" style="color: var(--text-muted);">3. Tampilkan Komponen 3D</div>
+              <div class="space-y-1 rounded-xl p-2 border text-xs" style="background: var(--bg-surface-soft); border-color: var(--border-color);">
+                <label class="flex items-center justify-between cursor-pointer py-0.5">
+                  <span>🛋️ Sofa, Meja Tamu, Karpet &amp; TV</span>
+                  <input type="checkbox" checked onchange="toggleStudioOption('showLivingRoom', this.checked)" class="accent-sky-600 w-4 h-4">
+                </label>
+                <label class="flex items-center justify-between cursor-pointer py-0.5">
+                  <span>🍳 Kitchen Set, Kulkas &amp; Meja Makan</span>
+                  <input type="checkbox" checked onchange="toggleStudioOption('showKitchenDining', this.checked)" class="accent-sky-600 w-4 h-4">
+                </label>
+                <label class="flex items-center justify-between cursor-pointer py-0.5">
+                  <span>🛏️ Tempat Tidur, Lemari &amp; Meja Kerja</span>
+                  <input type="checkbox" checked onchange="toggleStudioOption('showBedroom', this.checked)" class="accent-sky-600 w-4 h-4">
+                </label>
+                <label class="flex items-center justify-between cursor-pointer py-0.5 font-semibold" style="color: var(--accent-primary);">
+                  <span>🚿 Kamar Mandi (Kloset, Shower, Wastafel)</span>
+                  <input type="checkbox" checked onchange="toggleStudioOption('showBathroom', this.checked)" class="accent-sky-600 w-4 h-4">
+                </label>
+                <label class="flex items-center justify-between cursor-pointer py-0.5 font-semibold" style="color: var(--emerald-text);">
+                  <span>🚗 Mobil SUV 3D &amp; Kanopi Carport</span>
+                  <input type="checkbox" checked onchange="toggleStudioOption('showCarportCar', this.checked)" class="accent-sky-600 w-4 h-4">
+                </label>
+                <label class="flex items-center justify-between cursor-pointer py-0.5">
+                  <span>🚧 Pagar Besi Minimalis &amp; Gerbang</span>
+                  <input type="checkbox" checked onchange="toggleStudioOption('showExteriorFence', this.checked)" class="accent-sky-600 w-4 h-4">
+                </label>
+                <label class="flex items-center justify-between cursor-pointer py-0.5">
+                  <span>🌳 Pepohonan, Palem, Semak &amp; Bunga</span>
+                  <input type="checkbox" checked onchange="toggleStudioOption('showVegetation', this.checked)" class="accent-sky-600 w-4 h-4">
+                </label>
+                <label class="flex items-center justify-between cursor-pointer py-0.5">
+                  <span>🧑‍💼 Karakter Orang 3D (Arsitek &amp; Warga)</span>
+                  <input type="checkbox" checked onchange="toggleStudioOption('showCharacters', this.checked)" class="accent-sky-600 w-4 h-4">
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- ================================================================== -->
+  <!-- WORKSPACE UTAMA (KANVAS 3D BERSIH + SIDEBAR KANAN BISA DILIPAT)    -->
+  <!-- ================================================================== -->
+  <main id="workspaceWrap" class="workspace-wrap">
+
+    <!-- Tombol Handle Lipat/Buka Sidebar di Tepi Pembatas -->
+    <button type="button" id="sidebarHandleBtn" class="sidebar-handle" onclick="toggleSidebar()" title="Klik untuk melipat / membuka Sidebar RAB">
+      <span id="sidebarHandleIcon" class="font-bold text-sm">⟩</span>
+    </button>
+
+    <!-- ============ PANEL KIRI: VIEWPORT 3D + SLIDER WAKTU 4D ============ -->
+    <section class="viewport-panel">
+
+      <div id="viewport3D" class="relative flex-1 min-h-[380px] h-[58vh] lg:h-auto overflow-hidden">
+
+        <!-- Fallback bila WebGL gagal -->
+        <div id="viewportFallback" class="hidden absolute inset-0 z-10 grid place-items-center text-center p-6 bg-slate-100 dark:bg-slate-900">
+          <div>
+            <div class="text-4xl mb-2">⚠️</div>
+            <p class="text-sm font-bold">Mesin 3D tidak dapat dimuat.</p>
+            <p id="viewportFallbackMsg" class="text-xs mt-1 opacity-75">Pastikan browser mendukung WebGL dan koneksi internet stabil.</p>
+          </div>
+        </div>
+
+        <!-- Overlay Kiri Atas: Status Timeline 4D Ringkas (Bisa Diminimalis) -->
+        <div class="absolute top-3 left-3 z-10 glass rounded-xl px-3.5 py-2.5 border w-[250px] max-w-[calc(100%-1.5rem)]">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-[10.5px] uppercase tracking-wider font-extrabold" style="color: var(--accent-primary);">
+              <span class="pulse-dot"></span> Progres 4D Aktif
+            </div>
+            <button type="button" onclick="toggleWidgetBody('timelineWidgetBody', this)" class="text-xs font-bold px-1.5 py-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700" title="Minimalis kotak ini">—</button>
+          </div>
+
+          <div id="timelineWidgetBody" class="mt-1">
+            <div class="flex items-baseline gap-1.5">
+              <span class="text-[11px] font-bold" style="color: var(--text-muted);">MINGGU</span>
+              <span id="badgeWeek" class="text-2xl font-black tabular-nums">0.0</span>
+              <span class="text-xs font-semibold" style="color: var(--text-muted);">/ <span id="badgeMaxWeek">0</span></span>
+            </div>
+            <div id="badgePhase" class="text-xs font-medium mt-0.5 leading-snug">Memuat data…</div>
+            <div class="mt-2 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+              <div id="badgeProgressBar" class="h-full bg-gradient-to-r from-sky-500 to-emerald-500 transition-[width] duration-200" style="width:0%"></div>
+            </div>
+            <div class="text-[11px] font-semibold mt-1" style="color: var(--text-secondary);">
+              Rencana kumulatif: <span id="badgePlanPct" class="font-extrabold" style="color: var(--emerald-text);">0%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Overlay Kanan Bawah: Legenda BIM Ringkas (Bisa Diminimalis) -->
+        <div id="legend3D" class="absolute bottom-3 right-3 z-10 glass-soft rounded-xl border p-2.5 w-[235px] hidden sm:block">
+          <div class="flex items-center justify-between px-1 pb-1 border-b" style="border-color: var(--border-color);">
+            <span class="text-[10.5px] uppercase tracking-wider font-extrabold">Legenda BIM 3D</span>
+            <button type="button" onclick="toggleWidgetBody('legendWidgetBody', this)" class="text-xs font-bold px-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700" title="Minimalis legenda">—</button>
+          </div>
+          <div id="legendWidgetBody" class="pt-1.5">
+            <div id="legendList" class="space-y-1 text-xs"></div>
+            <div class="text-[10px] font-medium px-1 pt-1.5 border-t mt-1.5" style="border-color: var(--border-color); color: var(--text-muted);">
+              🖱️ Klik objek 3D untuk bedah AHSP SNI
+            </div>
+          </div>
+        </div>
+
+        <!-- Overlay Kanan Atas: Kartu Inspeksi AHSP 5D -->
+        <div id="ahspCard" class="hidden absolute top-3 right-3 z-20 w-[370px] max-w-[calc(100%-1.5rem)] max-h-[calc(100%-1.5rem)] overflow-y-auto glass rounded-2xl ahsp-card">
+          <div class="sticky top-0 z-10 glass px-4 pt-3 pb-2.5 border-b rounded-t-2xl" style="border-color: var(--border-color);">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span id="ahspDot" class="w-3.5 h-3.5 rounded-full shrink-0"></span>
+                <div class="min-w-0">
+                  <div class="text-[10px] uppercase tracking-wider font-extrabold" style="color: var(--accent-primary);">Inspeksi AHSP 5D (SNI)</div>
+                  <div id="ahspTitle" class="text-sm font-extrabold truncate">—</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" onclick="focusSelectedCategory()" class="text-xs px-2 py-1 rounded-md border hover:bg-sky-500/10" style="border-color: var(--border-color);" title="Fokus kamera ke elemen">🎯</button>
+                <button type="button" onclick="hideAHSPCard()" class="text-xs w-7 h-7 rounded-md border hover:bg-rose-500/20 font-bold" style="border-color: var(--border-color);" title="Tutup">✕</button>
+              </div>
+            </div>
+            <div id="ahspStatus" class="mt-2 text-xs font-medium"></div>
+          </div>
+          <div id="ahspBody" class="px-4 py-3 space-y-3"></div>
+        </div>
+      </div>
+
+      <!-- Bar Kontrol Time-Slider 4D -->
+      <div class="shrink-0 border-t px-4 py-2.5 flex items-center gap-3" style="background: var(--bg-surface); border-color: var(--border-color);">
+        <button id="playBtn" type="button" class="play-btn" onclick="togglePlay()" title="Putar / Jeda Simulasi 4D (Spasi)">
+          <span id="playIcon">▶</span>
+        </button>
+        <button type="button" onclick="resetTimeline()" class="w-9 h-9 rounded-full grid place-items-center border hover:border-sky-500 text-sm shrink-0" style="border-color: var(--border-color);" title="Ulang dari Minggu 0">⏮</button>
+
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold uppercase tracking-wider text-[11px]" style="color: var(--text-secondary);">⏱️ Time-Slider Pelaksanaan Konstruksi (4D)</span>
+            <span id="sliderWeekLabel" class="font-mono font-extrabold text-xs" style="color: var(--accent-primary);">Minggu 0.0 / 0</span>
+          </div>
+          <input id="timeSlider" type="range" class="time-slider" min="0" max="12" step="0.05" value="0"
+                 oninput="onSliderInput(this.value)" aria-label="Time slider minggu pelaksanaan">
+          <div id="sliderTicks" class="flex justify-between text-[10px] font-semibold mt-1 font-mono select-none" style="color: var(--text-muted);"></div>
+        </div>
+
+        <div class="shrink-0 hidden sm:block">
+          <label class="block text-[10px] uppercase tracking-wider font-bold mb-0.5" style="color: var(--text-muted);" for="speedSelect">Kecepatan</label>
+          <select id="speedSelect" onchange="APP.speed = Number(this.value)" class="field !py-1 !px-2 !text-xs font-bold">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PANEL KANAN: SIDEBAR TABEL RAB & KURVA S ============ -->
+    <aside id="rightSidebar" class="sidebar-panel">
+      <div class="shrink-0 flex items-center gap-1 p-1.5 border-b" style="border-color: var(--border-color); background: var(--bg-surface-soft);">
+        <button type="button" class="tab-btn active" data-tab="rab" onclick="switchTab('rab')">📋 Tabel RAB (D1)</button>
+        <button type="button" class="tab-btn" data-tab="kurva" onclick="switchTab('kurva')">
+          📈 Kurva S &amp; Audit <span id="auditCount" class="ml-1 hidden text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-300 font-extrabold"></span>
+        </button>
+        <button type="button" onclick="toggleSidebar()" class="px-2.5 py-1.5 rounded-lg text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-700" title="Minimalis Sidebar">
+          ✕
+        </button>
+      </div>
+
+      <!-- TAB 1: TABEL RAB -->
+      <div id="tab-rab" class="tab-panel flex-1 min-h-0 flex flex-col">
+        <div class="shrink-0 px-4 py-2 flex items-center justify-between gap-2 border-b text-xs" style="border-color: var(--border-color);">
+          <div class="min-w-0">
+            <div class="font-bold truncate" id="rabMeta">Sumber: Cloudflare D1</div>
+            <div class="text-[11px] truncate" style="color: var(--text-muted);" id="rabSyncInfo">Belum tersinkron</div>
+          </div>
+          <a id="sheetLink" href="#" target="_blank" rel="noopener" class="hidden shrink-0 font-bold" style="color: var(--accent-primary);">Buka Sheet ↗</a>
+          <button type="button" onclick="resetRABDefault()" class="shrink-0 text-[11px] font-bold px-2 py-1 rounded-md border hover:bg-amber-500/10" style="border-color: var(--border-color); color: var(--text-secondary);" title="Kembalikan ke 7 item RAB default">↺ Reset</button>
+        </div>
+
+        <div id="rabList" class="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5" style="background: var(--bg-surface-soft);">
+          <div class="text-center text-xs py-10" style="color: var(--text-muted);">Memuat data RAB dari Cloudflare D1…</div>
+        </div>
+
+        <div class="shrink-0 border-t p-3" style="border-color: var(--border-color); background: var(--bg-surface);">
+          <div class="flex items-center justify-between text-xs mb-2">
+            <span class="font-bold" style="color: var(--text-secondary);">Total RAB (Live Preview)</span>
+            <span id="rabTotalLive" class="font-black tabular-nums text-base" style="color: var(--emerald-text);">Rp 0</span>
+          </div>
+          <div id="dirtyNote" class="hidden text-xs font-semibold text-amber-600 dark:text-amber-400 mb-2 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-amber-500 inline-block"></span>
+            Ada perubahan nilai yang belum disimpan ke Cloudflare D1
+          </div>
+          <button id="saveBtn" type="button" onclick="saveRABToSheet()" class="btn-action btn-emerald w-full py-2.5 text-xs">
+            <span id="saveBtnText">💾 Simpan ke D1 &amp; Update 3D</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB 2: KURVA S & AUDIT AI -->
+      <div id="tab-kurva" class="tab-panel hidden flex-1 min-h-0 overflow-y-auto p-3 space-y-3" style="background: var(--bg-surface-soft);">
+        <div class="rounded-xl border p-3" style="border-color: var(--border-color); background: var(--bg-surface);">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <h3 class="text-xs font-extrabold">Kurva S Rencana Pelaksanaan</h3>
+              <p class="text-[11px]" style="color: var(--text-muted);">Bobot kumulatif biaya (5D) terhadap waktu (4D)</p>
+            </div>
+            <span id="curveWeekLabel" class="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">M 0.0</span>
+          </div>
+          <div class="relative h-[240px]">
+            <canvas id="sCurveCanvas"></canvas>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <div class="rounded-xl border p-2.5" style="border-color: var(--border-color); background: var(--bg-surface);">
+            <div class="text-[10px] uppercase font-bold" style="color: var(--text-muted);">Rencana Aktif</div>
+            <div id="statPlan" class="text-base font-black tabular-nums" style="color: var(--accent-primary);">0%</div>
+          </div>
+          <div class="rounded-xl border p-2.5" style="border-color: var(--border-color); background: var(--bg-surface);">
+            <div class="text-[10px] uppercase font-bold" style="color: var(--text-muted);">Puncak Mingguan</div>
+            <div id="statPeak" class="text-base font-black tabular-nums" style="color: var(--emerald-text);">—</div>
+          </div>
+          <div class="rounded-xl border p-2.5" style="border-color: var(--border-color); background: var(--bg-surface);">
+            <div class="text-[10px] uppercase font-bold" style="color: var(--text-muted);">Durasi Proyek</div>
+            <div id="statDuration" class="text-base font-black tabular-nums">—</div>
+          </div>
+        </div>
+
+        <div class="rounded-xl border p-3" style="border-color: var(--border-color); background: var(--bg-surface);">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="text-xs font-extrabold">🛡️ Audit Anomali Teknis SIRANCANG-AI</h3>
+            <button type="button" onclick="toggleAIModal(true)" class="text-xs font-bold" style="color: var(--accent-primary);">✨ Jalankan AI</button>
+          </div>
+          <div id="auditBox" class="text-xs"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- ================================================================== -->
+  <!-- MODAL: AI PARSE RAB (GEMINI)                                        -->
+  <!-- ================================================================== -->
+  <div id="aiModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4" onclick="if (event.target === this) toggleAIModal(false)">
+    <div class="modal-panel w-full max-w-2xl max-h-[92vh] overflow-y-auto glass rounded-2xl border p-5 shadow-2xl">
+      <div class="pb-3 border-b flex items-start justify-between gap-3" style="border-color: var(--border-color);">
+        <div>
+          <div class="text-[11px] uppercase tracking-wider font-extrabold" style="color: var(--accent-primary);">Gemini AI • Quantity Surveyor &amp; 4D BIM Parser</div>
+          <h2 class="text-lg font-black mt-0.5">✨ SIRANCANG-AI Parse RAB</h2>
+          <p class="text-xs mt-1" style="color: var(--text-secondary);">Tempel teks RAB mentah (copy dari Excel / PDF). AI akan mengurai item, memetakan kategori 3D, menyusun jadwal 4D, dan menyimpan langsung ke database <b>Cloudflare D1</b>.</p>
+        </div>
+        <button type="button" onclick="toggleAIModal(false)" class="w-8 h-8 shrink-0 rounded-lg border font-bold">✕</button>
+      </div>
+
+      <div class="py-4 space-y-3.5">
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="aiRawText" class="text-xs font-bold">Teks RAB Mentah</label>
+            <div class="flex items-center gap-3">
+              <span id="aiCharCount" class="text-xs font-mono" style="color: var(--text-muted);">0 karakter</span>
+              <button type="button" onclick="fillSampleRAB()" class="text-xs font-bold" style="color: var(--accent-primary);">📋 Isi Contoh RAB</button>
+            </div>
+          </div>
+          <textarea id="aiRawText" rows="10" class="field" placeholder="Tempel daftar pekerjaan RAB di sini..." oninput="document.getElementById('aiCharCount').textContent = this.value.length.toLocaleString('id-ID') + ' karakter'"></textarea>
+        </div>
+
+        <div>
+          <label for="aiApiKey" class="text-xs font-bold mb-1.5 block">Gemini API Key (Opsional bila sudah diatur Admin di Panel Admin / Cloudflare)</label>
+          <div class="relative">
+            <input id="aiApiKey" type="password" autocomplete="off" spellcheck="false" class="field pr-20 font-mono" placeholder="AIza…">
+            <button type="button" onclick="const k=document.getElementById('aiApiKey'); k.type = k.type === 'password' ? 'text' : 'password'; this.textContent = k.type === 'password' ? 'Lihat' : 'Sembunyi';" class="absolute right-2 top-1/2 -translate-y-1/2 text-xs px-2.5 py-1 rounded-md border font-semibold">Lihat</button>
+          </div>
+        </div>
+
+        <div id="aiError" class="hidden text-xs font-semibold rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300 px-3 py-2"></div>
+
+        <div id="aiProgress" class="hidden rounded-lg border px-3 py-2.5" style="border-color: var(--accent-primary);">
+          <div class="flex items-center gap-2.5">
+            <span class="spin font-bold">◌</span>
+            <span id="aiProgressText" class="text-xs shimmer-text">SIRANCANG-AI sedang membaca RAB…</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-2 flex flex-wrap items-center justify-end gap-2">
+        <button type="button" onclick="toggleAIModal(false)" class="btn-action btn-ghost">Batal</button>
+        <button id="aiSubmitBtn" type="button" onclick="runAIParse()" class="btn-action btn-ai">
+          <span id="aiSubmitText">✨ Proses dengan SIRANCANG-AI</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================== -->
+  <!-- MODAL: SUKSES CETAK PDF                                             -->
+  <!-- ================================================================== -->
+  <div id="pdfModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4" onclick="if (event.target === this) closePdfModal()">
+    <div class="modal-panel w-full max-w-md glass rounded-2xl border p-6 text-center shadow-2xl">
+      <div class="mx-auto w-14 h-14 rounded-2xl grid place-items-center text-2xl bg-emerald-500/15 border border-emerald-500/40">📄</div>
+      <h2 class="text-lg font-black mt-3">Laporan PDF Berhasil Dibuat</h2>
+      <p class="text-xs mt-1" style="color: var(--text-secondary);">Dokumen A4 resmi SIRANCANG-AI siap dicetak atau disimpan sebagai PDF dari browser.</p>
+      <div class="mt-4 rounded-xl border px-3 py-2.5 text-left" style="background: var(--bg-surface-soft); border-color: var(--border-color);">
+        <div class="text-[10px] uppercase font-bold" style="color: var(--text-muted);">Nama File</div>
+        <div id="pdfFileName" class="font-mono text-xs font-bold break-all mt-0.5" style="color: var(--emerald-text);">Laporan_SIRANCANG_AI_….pdf</div>
+        <div id="pdfMeta" class="text-[11px] mt-1" style="color: var(--text-muted);"></div>
+      </div>
+      <div class="mt-5 flex flex-col sm:flex-row gap-2">
+        <a id="pdfLink" href="#" target="_blank" rel="noopener" class="btn-action btn-emerald flex-1 py-2.5">🖨️ Buka &amp; Cetak / Simpan PDF (A4)</a>
+        <button type="button" onclick="closePdfModal()" class="btn-action btn-ghost">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading overlay global -->
+  <div id="loadingOverlay" class="hidden fixed inset-0 z-[60] modal-backdrop grid place-items-center">
+    <div class="glass rounded-2xl p-6 text-center border">
+      <div class="loader-4d mx-auto"></div>
+      <div id="loadingText" class="mt-4 text-sm font-bold shimmer-text">Memproses…</div>
+      <div class="mt-1 text-xs" style="color: var(--text-muted);">SIRANCANG-AI • 4D/5D BIM Engine</div>
+    </div>
+  </div>
+
+
+  <!-- ================================================================== -->
+  <!-- GATE MASUK: LOGIN / DAFTAR & PAYWALL (QRIS + TRANSFER GOPAY)       -->
+  <!-- ================================================================== -->
+  <div id="authGate" class="fixed inset-0 z-[80] gate-backdrop overflow-y-auto p-4 flex items-center justify-center">
+
+    <!-- A. SETUP BANNER JIKA BINDING D1 BELUM TERHUBUNG -->
+    <div id="dbSetupWrap" class="hidden w-full max-w-lg glass rounded-2xl border p-6 shadow-2xl">
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-2xl grid place-items-center text-2xl bg-amber-500/15 border border-amber-500/40">🗄️</div>
+        <div>
+          <div class="text-[11px] uppercase font-extrabold text-amber-600 dark:text-amber-400">Konfigurasi Cloudflare D1 Diperlukan</div>
+          <h2 class="text-lg font-black">Binding Database "DB" Belum Terhubung</h2>
+        </div>
+      </div>
+      <p id="dbSetupMsg" class="text-xs mt-3 leading-relaxed" style="color: var(--text-secondary);"></p>
+      <ol class="mt-3 text-xs space-y-1.5 list-decimal pl-5" style="color: var(--text-secondary);">
+        <li>Buka <b>Cloudflare Dashboard → Storage &amp; Databases → D1 SQL Database</b> lalu klik <b>Create</b>.</li>
+        <li>Buka Worker Anda → <b>Settings → Bindings → Add → D1 database</b>.</li>
+        <li>Isi <b>Variable name</b> dengan <code>DB</code>, pilih database D1 Anda, lalu klik <b>Save</b>.</li>
+        <li>Muat ulang halaman ini — seluruh tabel &amp; akun Admin otomatis dibuat!</li>
+      </ol>
+      <button type="button" onclick="location.reload()" class="btn-action btn-ai w-full mt-4 py-2.5">🔄 Muat Ulang Halaman</button>
+    </div>
+
+    <!-- B. KARTU LOGIN / DAFTAR -->
+    <div id="authCardWrap" class="w-full max-w-md glass rounded-2xl border p-6 shadow-2xl my-auto">
+      <div class="flex items-center gap-3">
+        <div class="logo-4d"><span>4D</span></div>
+        <div>
+          <h2 class="text-lg font-black tracking-tight leading-tight">SIRANCANG<span class="text-sky-600 dark:text-sky-400">-AI</span></h2>
+          <p class="text-[11px] font-medium" style="color: var(--text-muted);">4D/5D BIM Simulator • Cloudflare Workers + D1</p>
+        </div>
+      </div>
+
+      <div id="authModeBadge" class="mt-3 text-[11px] font-semibold px-3 py-2 rounded-xl border bg-sky-500/10 border-sky-500/30">
+        Memuat status akses…
+      </div>
+
+      <div class="mt-4 flex gap-1 p-1 rounded-xl border" style="background: var(--bg-surface-soft); border-color: var(--border-color);">
+        <button id="tabBtnLogin" type="button" onclick="switchAuthTab('login')" class="gate-tab active">Masuk</button>
+        <button id="tabBtnRegister" type="button" onclick="switchAuthTab('register')" class="gate-tab">Daftar Akun</button>
+      </div>
+
+      <form id="authForm" data-mode="login" onsubmit="submitAuthForm(event)" class="mt-4 space-y-3">
+        <div id="authNameWrap" class="hidden">
+          <label class="block text-xs font-bold mb-1">Nama Lengkap</label>
+          <input id="authName" type="text" class="field" placeholder="Nama lengkap Anda">
+        </div>
+        <div>
+          <label class="block text-xs font-bold mb-1">Email</label>
+          <input id="authEmail" type="email" required class="field" placeholder="nama@email.com">
+        </div>
+        <div>
+          <label class="block text-xs font-bold mb-1">Password</label>
+          <input id="authPassword" type="password" required minlength="6" class="field" placeholder="Minimal 6 karakter">
+        </div>
+        <div id="authError" class="hidden text-xs font-semibold rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300 px-3 py-2"></div>
+        <button id="authSubmitBtn" type="submit" class="btn-action btn-ai w-full py-2.5 text-sm">🔓 Masuk ke SIRANCANG-AI</button>
+      </form>
+    </div>
+
+    <!-- C. KARTU PAYWALL BERBAYAR (QRIS & TRANSFER GOPAY) -->
+    <div id="paywallCardWrap" class="hidden w-full max-w-2xl glass rounded-2xl border p-5 sm:p-6 shadow-2xl my-auto max-h-[94vh] overflow-y-auto">
+      <div class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b" style="border-color: var(--border-color);">
+        <div>
+          <div class="text-[10.5px] uppercase tracking-wider font-extrabold text-amber-600 dark:text-amber-400">💎 Aktivasi Akses Berbayar</div>
+          <h2 id="payPlanName" class="text-lg font-black mt-0.5">Akses Pro SIRANCANG-AI 4D/5D BIM</h2>
+          <p id="payPlanDesc" class="text-xs mt-0.5" style="color: var(--text-secondary);"></p>
+          <div class="text-[11px] mt-1 font-semibold" style="color: var(--text-muted);">Akun: <span id="payUserInfo">—</span></div>
+        </div>
+        <div class="text-right shrink-0">
+          <div id="payAmount" class="text-2xl font-black tabular-nums" style="color: var(--emerald-text);">Rp 50.000</div>
+          <div id="payDuration" class="text-[11px] font-bold" style="color: var(--text-muted);">Masa aktif 30 hari</div>
+          <button type="button" onclick="logoutApp()" class="mt-1.5 text-[11px] font-bold text-rose-600 dark:text-rose-400 underline">Keluar / Ganti Akun</button>
+        </div>
+      </div>
+
+      <div id="payStatusBanner" class="hidden mt-3"></div>
+
+      <!-- Pilihan Metode Pembayaran -->
+      <div class="mt-4 flex gap-1.5 p-1 rounded-xl border" style="background: var(--bg-surface-soft); border-color: var(--border-color);">
+        <button id="payTabQris" type="button" onclick="selectPayMethod('qris')" class="gate-tab active">📱 Bayar via QRIS</button>
+        <button id="payTabGopay" type="button" onclick="selectPayMethod('gopay')" class="gate-tab">💳 Transfer via GoPay</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+        <!-- Kiri: Detail QRIS / GoPay -->
+        <div class="rounded-2xl border p-4" style="background: var(--bg-surface-soft); border-color: var(--border-color);">
+          <!-- Panel QRIS -->
+          <div id="payPanelQris" class="text-center">
+            <div class="text-xs font-extrabold uppercase tracking-wider" style="color: var(--accent-primary);">Scan QRIS Resmi</div>
+            <div id="payQrisMerchant" class="text-sm font-black mt-0.5">APLIKASI WIRDAN</div>
+            <div id="payQrisNmid" class="text-[11px] font-mono" style="color: var(--text-muted);">NMID: ID1026645650015</div>
+            <div class="mt-2.5 inline-block rounded-xl overflow-hidden border bg-white p-1.5 shadow-sm" style="border-color: var(--border-color);">
+              <img id="payQrisImg" src="/assets/qris-wirdan.jpeg" alt="QRIS APLIKASI WIRDAN" class="w-56 max-w-full h-auto rounded-lg mx-auto cursor-pointer" onclick="viewProofImage(this.src)" title="Klik untuk perbesar QRIS">
+            </div>
+            <div class="text-[11px] mt-2" style="color: var(--text-secondary);">
+              Mendukung GoPay, DANA, OVO, ShopeePay, BCA, Mandiri, BNI, BRI &amp; semua m-Banking.
+            </div>
+          </div>
+
+          <!-- Panel Transfer GoPay -->
+          <div id="payPanelGopay" class="hidden space-y-3">
+            <div class="text-xs font-extrabold uppercase tracking-wider" style="color: var(--emerald-text);">Transfer Langsung ke GoPay</div>
+            <div class="rounded-xl border p-3.5 space-y-2" style="background: var(--bg-surface); border-color: var(--border-color);">
+              <div>
+                <div class="text-[10px] uppercase font-bold" style="color: var(--text-muted);">Nomor Tujuan GoPay</div>
+                <div class="flex items-center justify-between gap-2 mt-0.5">
+                  <span id="payGopayNumber" class="text-xl font-black font-mono tracking-wide">082281661514</span>
+                  <button type="button" onclick="copyGopayNumber()" class="px-2.5 py-1 rounded-lg bg-sky-600 text-white text-xs font-bold hover:bg-sky-700">📋 Salin</button>
+                </div>
+              </div>
+              <div class="border-t pt-2" style="border-color: var(--border-color);">
+                <div class="text-[10px] uppercase font-bold" style="color: var(--text-muted);">Atas Nama</div>
+                <div id="payGopayName" class="text-base font-black">Wira</div>
+              </div>
+              <div class="border-t pt-2" style="border-color: var(--border-color);">
+                <div class="text-[10px] uppercase font-bold" style="color: var(--text-muted);">Nominal Transfer</div>
+                <div id="payGopayAmountCopy" class="text-base font-black" style="color: var(--emerald-text);">Rp 50.000</div>
+              </div>
+            </div>
+            <p class="text-[11px] leading-relaxed" style="color: var(--text-secondary);">
+              Lakukan transfer sesuai nominal melalui aplikasi <b>GoPay / Gojek</b> atau transfer Virtual Account Bank ke nomor di atas, lalu unggah bukti transfer di formulir sebelah kanan.
+            </p>
+          </div>
+        </div>
+
+        <!-- Kanan: Formulir Upload Bukti Transfer -->
+        <form onsubmit="submitPaymentProof(event)" class="rounded-2xl border p-4 flex flex-col justify-between gap-3" style="background: var(--bg-surface); border-color: var(--border-color);">
+          <div class="space-y-3">
+            <div class="text-xs font-extrabold uppercase tracking-wider" style="color: var(--accent-primary);">Konfirmasi Pembayaran</div>
+            <div>
+              <label class="block text-xs font-bold mb-1">Nama Pengirim / Pemilik E-Wallet</label>
+              <input id="paySenderName" type="text" required class="field" placeholder="Contoh: Budi Santoso">
+            </div>
+            <div>
+              <label class="block text-xs font-bold mb-1">Catatan / No. Referensi (Opsional)</label>
+              <input id="payRefNote" type="text" class="field" placeholder="Contoh: Transfer GoPay jam 10:15">
+            </div>
+            <div>
+              <label class="block text-xs font-bold mb-1">Unggah Bukti Pembayaran (JPG / PNG)</label>
+              <input id="payProofInput" type="file" accept="image/*" required onchange="handleProofFileChange(this)" class="field !py-1.5 text-xs">
+              <div id="proofPreviewWrap" class="hidden mt-2 text-center">
+                <img id="proofPreviewImg" class="max-h-32 mx-auto rounded-lg border" style="border-color: var(--border-color);">
+              </div>
+            </div>
+            <div id="payError" class="hidden text-xs font-semibold rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300 px-3 py-2"></div>
+          </div>
+
+          <div class="space-y-2 pt-1">
+            <button id="paySubmitBtn" type="submit" class="btn-action btn-emerald w-full py-2.5 text-xs">📤 Kirim Bukti Pembayaran</button>
+            <button type="button" onclick="refreshAccessStatus()" class="btn-action btn-ghost w-full py-2 text-xs">🔄 Cek Status Verifikasi</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================== -->
+  <!-- MODAL: PANEL ADMIN (ROLE ADMIN)                                    -->
+  <!-- ================================================================== -->
+  <div id="adminModal" class="hidden fixed inset-0 z-[85] modal-backdrop flex items-center justify-center p-3 sm:p-4" onclick="if (event.target === this) closeAdminModal()">
+    <div class="modal-panel w-full max-w-4xl max-h-[92vh] flex flex-col glass rounded-2xl border shadow-2xl overflow-hidden">
+      <!-- Header Admin -->
+      <div class="shrink-0 px-5 py-3.5 border-b flex items-center justify-between gap-3" style="border-color: var(--border-color); background: var(--bg-surface);">
+        <div>
+          <div class="text-[10.5px] uppercase tracking-wider font-extrabold text-amber-600 dark:text-amber-400">👑 Role Admin • Kontrol Penuh Cloudflare D1</div>
+          <h2 class="text-base sm:text-lg font-black">Panel Admin SIRANCANG-AI</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="loadAdminOverview()" class="px-2.5 py-1.5 rounded-lg border text-xs font-bold" style="border-color: var(--border-color);">🔄 Refresh</button>
+          <button type="button" onclick="closeAdminModal()" class="w-8 h-8 rounded-lg border font-bold" style="border-color: var(--border-color);">✕</button>
+        </div>
+      </div>
+
+      <!-- Statistik Ringkas -->
+      <div class="shrink-0 grid grid-cols-2 sm:grid-cols-4 gap-2 px-5 py-3 border-b" style="border-color: var(--border-color); background: var(--bg-surface-soft);">
+        <div class="rounded-xl border p-2.5" style="border-color: var(--border-color); background: var(--bg-surface);">
+          <div class="text-[10px] uppercase font-bold" style="color: var(--text-muted);">Total Pengguna</div>
+          <div id="admStatUsers" class="text-lg font-black tabular-nums">0</div>
+        </div>
+        <div class="rounded-xl border p-2.5" style="border-color: var(--border-color); background: var(--bg-surface);">
+          <div class="text-[10px] uppercase font-bold" style="color: var(--text-muted);">Akses Aktif</div>
+          <div id="admStatActive" class="text-lg font-black tabular-nums" style="color: var(--emerald-text);">0</div>
+        </div>
+        <div class="rounded-xl border p-2.5" style="border-color: var(--border-color); background: var(--bg-surface);">
+          <div class="text-[10px] uppercase font-bold" style="color: var(--text-muted);">Menunggu Verifikasi</div>
+          <div id="admStatPending" class="text-lg font-black tabular-nums text-amber-600 dark:text-amber-400">0</div>
+        </div>
+        <div class="rounded-xl border p-2.5" style="border-color: var(--border-color); background: var(--bg-surface);">
+          <div class="text-[10px] uppercase font-bold" style="color: var(--text-muted);">Total Pemasukan</div>
+          <div id="admStatRevenue" class="text-lg font-black tabular-nums" style="color: var(--accent-primary);">Rp 0</div>
+        </div>
+      </div>
+
+      <!-- Tab Navigasi Admin -->
+      <div class="shrink-0 px-5 py-2 border-b flex items-center gap-1.5 overflow-x-auto" style="border-color: var(--border-color); background: var(--bg-surface);">
+        <button id="admTabBtn_settings" type="button" onclick="switchAdminTab('settings')" class="admin-nav-btn active">⚙️ Pengaturan Berbayar &amp; Pembayaran</button>
+        <button id="admTabBtn_payments" type="button" onclick="switchAdminTab('payments')" class="admin-nav-btn">
+          💳 Verifikasi Pembayaran <span id="admPendingBadge" class="hidden ml-1 px-1.5 py-0.5 rounded-full text-[10px] bg-amber-500 text-white font-black">0</span>
+        </button>
+        <button id="admTabBtn_users" type="button" onclick="switchAdminTab('users')" class="admin-nav-btn">👥 Manajemen Pengguna</button>
+        <button id="admTabBtn_security" type="button" onclick="switchAdminTab('security')" class="admin-nav-btn">🔐 Keamanan Admin</button>
+      </div>
+
+      <!-- Body Admin -->
+      <div class="flex-1 min-h-0 overflow-y-auto p-5" style="background: var(--bg-surface-soft);">
+
+        <!-- TAB 1: PENGATURAN -->
+        <form id="admTab_settings" onsubmit="saveAdminSettings(event)" class="space-y-4">
+          <div class="rounded-2xl border p-4 flex items-center justify-between gap-4" style="background: var(--bg-surface); border-color: var(--border-color);">
+            <div>
+              <div class="text-sm font-black">💎 Aktifkan Mode Akses Berbayar (Paywall)</div>
+              <div class="text-xs mt-0.5" style="color: var(--text-secondary);">Jika <b>ON</b>, pengguna baru wajib membayar via QRIS / GoPay dan disetujui Admin sebelum masuk ke Simulator 4D/5D BIM. Jika <b>OFF</b>, semua pengguna bisa masuk gratis.</div>
+            </div>
+            <label class="switch-toggle shrink-0">
+              <input id="admPaywallEnabled" type="checkbox" checked>
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="rounded-2xl border p-4 space-y-3" style="background: var(--bg-surface); border-color: var(--border-color);">
+              <div class="text-xs font-extrabold uppercase tracking-wider" style="color: var(--accent-primary);">Paket &amp; Tarif Akses</div>
+              <div>
+                <label class="block text-xs font-bold mb-1">Harga Akses (Rp)</label>
+                <input id="admAccessPrice" type="number" min="0" step="1000" class="field font-mono font-bold">
+              </div>
+              <div>
+                <label class="block text-xs font-bold mb-1">Masa Aktif (Hari) — Isi 0 untuk Selamanya (Lifetime)</label>
+                <input id="admDurationDays" type="number" min="0" step="1" class="field font-mono font-bold">
+              </div>
+              <div>
+                <label class="block text-xs font-bold mb-1">Nama Paket</label>
+                <input id="admPlanName" type="text" class="field">
+              </div>
+              <div>
+                <label class="block text-xs font-bold mb-1">Deskripsi Paket</label>
+                <textarea id="admPlanDesc" rows="2" class="field"></textarea>
+              </div>
+            </div>
+
+            <div class="rounded-2xl border p-4 space-y-3" style="background: var(--bg-surface); border-color: var(--border-color);">
+              <div class="text-xs font-extrabold uppercase tracking-wider" style="color: var(--emerald-text);">Metode Pembayaran (QRIS &amp; GoPay)</div>
+              <div class="flex items-center justify-between text-xs font-bold">
+                <span>Aktifkan QRIS</span>
+                <input id="admQrisEnabled" type="checkbox" class="w-4 h-4 accent-sky-600">
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] font-bold mb-1">Nama Merchant QRIS</label>
+                  <input id="admQrisMerchant" type="text" class="field">
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold mb-1">NMID QRIS</label>
+                  <input id="admQrisNmid" type="text" class="field font-mono">
+                </div>
+              </div>
+              <div class="flex items-center gap-3">
+                <img id="admQrisPreview" src="/assets/qris-wirdan.jpeg" class="w-14 h-14 object-cover rounded-lg border bg-white">
+                <div class="flex-1">
+                  <label class="block text-[11px] font-bold mb-1">Ganti Gambar QRIS (Opsional)</label>
+                  <input type="file" accept="image/*" onchange="handleAdminQrisUpload(this)" class="field !py-1 text-xs">
+                  <input id="admNewQrisData" type="hidden">
+                </div>
+              </div>
+
+              <div class="border-t pt-2.5 flex items-center justify-between text-xs font-bold" style="border-color: var(--border-color);">
+                <span>Aktifkan Transfer GoPay</span>
+                <input id="admGopayEnabled" type="checkbox" class="w-4 h-4 accent-emerald-600">
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] font-bold mb-1">Nomor GoPay</label>
+                  <input id="admGopayNumber" type="text" class="field font-mono font-bold">
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold mb-1">Atas Nama GoPay</label>
+                  <input id="admGopayName" type="text" class="field">
+                </div>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold mb-1">No. WhatsApp Konfirmasi Admin</label>
+                <input id="admAdminWa" type="text" class="field font-mono">
+              </div>
+            </div>
+          </div>
+
+          <!-- Pengaturan Gemini AI -->
+          <div class="rounded-2xl border p-4 space-y-2.5" style="background: var(--bg-surface); border-color: var(--border-color);">
+            <div class="text-xs font-extrabold uppercase tracking-wider" style="color: var(--accent-primary);">✨ Konfigurasi Gemini AI Global (Opsional)</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold mb-1">Gemini API Key (Disimpan di D1)</label>
+                <input id="admGeminiKey" type="password" class="field font-mono" placeholder="AIza… (kosongkan jika tidak diubah)">
+                <div id="admGeminiKeyStatus" class="text-[11px] mt-1" style="color: var(--text-muted);"></div>
+              </div>
+              <div>
+                <label class="block text-xs font-bold mb-1">Model Gemini Default</label>
+                <input id="admGeminiModel" type="text" class="field font-mono" placeholder="gemini-2.5-flash">
+              </div>
+            </div>
+          </div>
+
+          <div class="flex justify-end">
+            <button type="submit" class="btn-action btn-emerald px-6 py-2.5 text-xs">💾 Simpan Pengaturan ke Cloudflare D1</button>
+          </div>
+        </form>
+
+        <!-- TAB 2: VERIFIKASI PEMBAYARAN -->
+        <div id="admTab_payments" class="hidden space-y-2.5">
+          <div id="admPaymentsList" class="space-y-2.5"></div>
+        </div>
+
+        <!-- TAB 3: MANAJEMEN PENGGUNA -->
+        <div id="admTab_users" class="hidden space-y-2.5">
+          <div id="admUsersList" class="space-y-2.5"></div>
+        </div>
+
+        <!-- TAB 4: KEAMANAN ADMIN -->
+        <form id="admTab_security" onsubmit="submitAdminPassword(event)" class="hidden max-w-md space-y-3 rounded-2xl border p-5" style="background: var(--bg-surface); border-color: var(--border-color);">
+          <div class="text-sm font-black">🔐 Ganti Password Admin</div>
+          <p class="text-xs" style="color: var(--text-secondary);">Segera ubah password bawaan (<code>admin123</code>) demi keamanan akun Admin Anda.</p>
+          <div>
+            <label class="block text-xs font-bold mb-1">Password Saat Ini</label>
+            <input id="admCurrPass" type="password" required class="field">
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">Password Baru (Minimal 6 karakter)</label>
+            <input id="admNewPass" type="password" required minlength="6" class="field">
+          </div>
+          <button type="submit" class="btn-action btn-ai py-2.5 px-5 text-xs">🔑 Simpan Password Baru</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toastHost" class="fixed bottom-4 right-4 z-[70] flex flex-col gap-2 items-end pointer-events-none"></div>
+
+  <!-- Kanvas tersembunyi untuk render Kurva S versi cetak -->
+  <div id="printChartHolder" aria-hidden="true" style="position:fixed;left:-10000px;top:0;width:1000px;height:560px;pointer-events:none;"></div>
+
+  <script src="/app.js"></script>
+  <script src="/auth-admin.js"></script>
+
+  <script>
+    // Tutup popover Studio jika klik di luar panel
+    document.addEventListener('click', function(e) {
+      const panel = document.getElementById('studioDesignPanel');
+      const btn = document.getElementById('btnStudioToggle');
+      if (panel && !panel.classList.contains('hidden')) {
+        if (!panel.contains(e.target) && (!btn || !btn.contains(e.target))) {
+          if (typeof toggleStudioPanel === 'function') toggleStudioPanel(false);
+        }
+      }
+    });
+
+    // Lipat / Buka Sidebar Kanan & Perbarui Resolusi Kanvas 3D
+    function toggleSidebar(forceOpen) {
+      const sidebar = document.getElementById('rightSidebar');
+      const wrap = document.getElementById('workspaceWrap');
+      const icon = document.getElementById('sidebarHandleIcon');
+      const menuBtn = document.getElementById('menubarSidebarBtn');
+
+      const willCollapse = forceOpen === true ? false : !sidebar.classList.contains('is-collapsed');
+      sidebar.classList.toggle('is-collapsed', willCollapse);
+      wrap.classList.toggle('sidebar-hidden', willCollapse);
+
+      if (icon) icon.textContent = willCollapse ? '⟨' : '⟩';
+      if (menuBtn) menuBtn.innerHTML = willCollapse ? '📐 Buka Panel' : '📐 Lipat Panel';
+
+      let steps = 0;
+      const timer = setInterval(() => {
+        if (typeof resize3D === 'function') resize3D();
+        if (++steps > 10) clearInterval(timer);
+      }, 30);
+    }
+
+    // Minimalis Kotak Melayang di Atas Viewport 3D
+    function toggleWidgetBody(bodyId, btn) {
+      const body = document.getElementById(bodyId);
+      if (!body) return;
+      const hidden = body.classList.toggle('hidden');
+      btn.textContent = hidden ? '+' : '—';
+    }
+
+    // Saklar Tema Terang / Gelap
+    function toggleUiTheme() {
+      const root = document.documentElement;
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      const btn = document.getElementById('themeToggleBtn');
+      if (btn) btn.innerHTML = next === 'dark' ? '🌙 Gelap' : '☀️ Terang';
+    }
+  </script>
+</body>
+</html>
